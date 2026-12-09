@@ -4,6 +4,8 @@ using Renderite.Shared;
 using ResoniteModLoader;
 using Elements.Core;
 
+using System.Reflection;
+
 namespace NeverDecoupleOnDesktop;
 //More info on creating mods can be found https://github.com/resonite-modding-group/ResoniteModLoader/wiki/Creating-Mods
 public class NeverDecoupleOnDesktop : ResoniteMod {
@@ -13,17 +15,17 @@ public class NeverDecoupleOnDesktop : ResoniteMod {
 	public override string Version => VERSION_CONSTANT;
 	public override string Link => "https://github.com/noblereign/ResoniteNeverDecoupleOnDesktop/";
 
-	public static ModConfiguration? Config;
+	private static ModConfiguration? Config;
 
 	[AutoRegisterConfigKey]
-	private static ModConfigurationKey<bool> Enabled = new ModConfigurationKey<bool>("Enabled", "Enables the mod, pretty self-explanatory.", () => true);
+	private static readonly ModConfigurationKey<bool> Enabled = new("Enabled", "Enables the mod, pretty self-explanatory.", () => true);
 
 	public override void OnEngineInit() {
 		Config = GetConfiguration();
 		Config!.Save(true);
 
 		Harmony harmony = new("dog.glacier.NeverDecoupleOnDesktop");
-		harmony.PatchAll();
+		harmony.PatchAll(Assembly.GetExecutingAssembly());
 
 		Config.OnThisConfigurationChanged += OnModConfigChanged;
 
@@ -39,7 +41,7 @@ public class NeverDecoupleOnDesktop : ResoniteMod {
 	}
 
 	private static void VRActiveChanged(bool active) {
-		RenderDecouplingConfig config = new RenderDecouplingConfig();
+		RenderDecouplingConfig config = new();
 		if (Engine.Current.RenderSystem != null && Userspace.UserspaceWorld != null) {
 			RendererDecouplingSettings? currentSettings = Settings.GetActiveSetting<RendererDecouplingSettings>();
 			bool ShouldApplyDesktopSettings = !active && Config!.GetValue(Enabled);
@@ -61,10 +63,11 @@ public class NeverDecoupleOnDesktop : ResoniteMod {
 		static bool Prefix(RenderSystem __instance, RendererDecouplingSettings settings, ref RenderiteMessagingHost ____messagingHost) {
 			if (Config!.GetValue(Enabled) && __instance != null && !__instance.Engine.InputInterface.VR_Active) {
 				Msg($"Intercepted decoupling settings change event");
-				RenderDecouplingConfig config = new RenderDecouplingConfig();
-				config.decoupleActivateInterval = float.PositiveInfinity;
-				config.recoupleFrameCount = 1;
-				config.decoupledMaxAssetProcessingTime = (float)settings.AssetProcessingMaxTimeMilliseconds * 0.001f;
+				RenderDecouplingConfig config = new() {
+					decoupleActivateInterval = float.PositiveInfinity,
+					recoupleFrameCount = 1,
+					decoupledMaxAssetProcessingTime = (float)settings.AssetProcessingMaxTimeMilliseconds * 0.001f
+				};
 				____messagingHost.SendCommand(config, isBackground: true);
 				return false;
 			}
